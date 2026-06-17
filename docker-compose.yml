@@ -1,0 +1,62 @@
+# Hermes Agent on a CrabGlamp App VM
+#
+# Deploy this repo as a CrabGlamp App VM "Compose stack" from a public git URL.
+# CrabGlamp clones the repo, builds the image (`build: .`), and publishes the
+# designated INGRESS service on its public TLS edge.
+#
+#   Ingress service: hermes
+#   Ingress port:    8080   (the dashboard, behind Hermes's username/password gate)
+#
+# CrabGlamp security gate — this file deliberately avoids everything it rejects:
+#   - no network_mode: host
+#   - no privileged / cap_add / devices
+#   - no Docker-socket mount
+#   - no absolute-host bind mounts (the named volume below is the ONLY volume)
+#   - no host port-binding (`ports:`) — CrabGlamp publishes the ingress service
+#   - a single service (well under the 10-service cap)
+
+services:
+  hermes:
+    build: .
+    restart: unless-stopped
+    # Hermes stores ALL state (config, sessions, memories, skills, .env,
+    # API keys, the dashboard auth secret) under ~/.hermes. This named volume
+    # makes that survive container restarts and redeploys. It is lost only when
+    # the App VM is destroyed.
+    volumes:
+      - hermes-data:/root/.hermes
+    environment:
+      # ---- REQUIRED ----------------------------------------------------------
+      # Password for the dashboard login (username defaults to `admin`).
+      # Set this in the CrabGlamp App VM env — do NOT hardcode it here.
+      DASHBOARD_PASSWORD: ${DASHBOARD_PASSWORD:?set DASHBOARD_PASSWORD in the App VM env}
+
+      # ---- App VM terminal backend (baked; only `local` works here) ----------
+      TERMINAL_ENV: local
+
+      # ---- Ingress port (matches the CrabGlamp ingress port) -----------------
+      DASHBOARD_PORT: "8080"
+
+      # ---- LLM provider (set ONE in the App VM env) --------------------------
+      # OpenRouter is the easiest — one key, 200+ models.
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      # Optional: change the default model (also settable in the dashboard).
+      LLM_MODEL: ${LLM_MODEL:-openai/gpt-4o-mini}
+
+      # ---- Optional: dashboard username (defaults to `admin`) ----------------
+      DASHBOARD_USER: ${DASHBOARD_USER:-admin}
+
+      # ---- Optional: messaging channels (uncomment / set in App VM env) ------
+      # TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      # DISCORD_BOT_TOKEN: ${DISCORD_BOT_TOKEN:-}
+      # SLACK_BOT_TOKEN: ${SLACK_BOT_TOKEN:-}
+      # SLACK_APP_TOKEN: ${SLACK_APP_TOKEN:-}
+      # Allow any messaging user (otherwise set the per-platform allowlist):
+      # GATEWAY_ALLOW_ALL_USERS: "true"
+
+      # ---- Optional: tool keys -----------------------------------------------
+      # EXA_API_KEY: ${EXA_API_KEY:-}
+      # FIRECRAWL_API_KEY: ${FIRECRAWL_API_KEY:-}
+
+volumes:
+  hermes-data:
